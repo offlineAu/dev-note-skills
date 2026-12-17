@@ -74,9 +74,10 @@ cp -r skills/dev-note ~/.claude/skills/dev-note
 
 | Skill | What it does |
 | --- | --- |
+| `crest-task` | Finds Crest tickets assigned to Airl Joriz Janoplo, matches them to the local repository and branch, and moves verified, developer-approved fixes to QA. Requires Crest MCP. |
 | `dev-note` | Writes a dev note for the latest fix: problem, root cause, the change, verification. |
 | `mirror-3-term` | Mirrors K-12 three-term/periodic grading, dynamic ECR, and SHS Cluster/Plotting/Subject Picking between sibling repos. |
-| `port-changes` | Ports the current repo's uncommitted changes into one or more chosen sibling repos' `feature/fix` (updated from its base branch), commits only the port even in a dirty repo, and pushes after confirmation. |
+| `port-changes` | Finds school backports in Crest and applies the matching fixes to existing `production` and `deploy/*` branches. Also handles direct ports of local edits and commits. |
 
 ## Layout
 

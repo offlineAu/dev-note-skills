@@ -11,6 +11,10 @@ mkdir -p "$WORK"
 EXCL=(':(exclude)vendor' ':(exclude)node_modules' ':(exclude)storage'
       ':(exclude)bootstrap/cache' ':(exclude)public/build'
       ':(exclude,glob)**/.env*')
+LOCK_EXCL=(':(exclude,glob)**/composer.lock' ':(exclude,glob)**/package-lock.json'
+           ':(exclude,glob)**/npm-shrinkwrap.json' ':(exclude,glob)**/yarn.lock'
+           ':(exclude,glob)**/pnpm-lock.yaml')
+# Remove only the exclusions for lockfile changes the user requested.
 ```
 
 Every snapshot below uses a **temporary index** (`GIT_INDEX_FILE`), so the
@@ -24,11 +28,12 @@ work.
 export GIT_INDEX_FILE="$WORK/src.idx"; rm -f "$GIT_INDEX_FILE"
 git -C "$SRC" read-tree HEAD
 git -C "$SRC" add -A -- . "${EXCL[@]}"
-git -C "$SRC" diff --cached --binary HEAD -- . "${EXCL[@]}"            > "$WORK/source.patch"
-git -C "$SRC" diff --cached --name-status -M HEAD -- . "${EXCL[@]}"   > "$WORK/source.files"
+git -C "$SRC" diff --cached --name-status -M HEAD -- . "${EXCL[@]}" > "$WORK/source.all-files"
+git -C "$SRC" diff --cached --binary HEAD -- . "${EXCL[@]}" "${LOCK_EXCL[@]}" > "$WORK/source.patch"
+git -C "$SRC" diff --cached --name-status -M HEAD -- . "${EXCL[@]}" "${LOCK_EXCL[@]}" > "$WORK/source.files"
 unset GIT_INDEX_FILE
 [ -s "$WORK/source.patch" ] || echo "NOTHING TO PORT"
-grep -E '(composer|package)-lock\.json|composer\.lock|yarn\.lock' "$WORK/source.files"  # list, don't port unless asked
+grep -E '(composer\.lock|(package-lock|npm-shrinkwrap)\.json|yarn\.lock|pnpm-lock\.yaml)$' "$WORK/source.all-files"
 ```
 
 ## R2. List candidate targets
@@ -322,3 +327,146 @@ git stash drop "$ref"                       # only after that check
 ```
 
 Staged edits come back unstaged; tell the user which ones.
+
+## R13. Select local or pushed commits
+
+A pushed source does not need to be checked out. Fetch the specified remote
+and use its tracking ref (for example, `origin/feature/fix`). If the configured
+refspec omits a requested branch, fetch that branch explicitly and resolve
+`FETCH_HEAD` immediately. Pin the tip and each selected SHA using
+`git rev-parse --verify "<ref>^{commit}"`. Keep local and remote selections
+distinct when those branches have diverged.
+
+For a named branch, determine which base it was built from. If it has a
+single appropriate merge base, review the proposed commits:
+
+```bash
+git -C "$SRC" merge-base --all "$BASE_REF" "$SOURCE_TIP"
+git -C "$SRC" log --reverse --topo-order --oneline "$BASE_SHA..$SOURCE_TIP"
+git -C "$SRC" diff --stat "$BASE_SHA" "$SOURCE_TIP"
+```
+
+Review each selected commit with `git show --stat` and `git show`. For a PR,
+check its actual commit list or identify the landed squash commit. If a merge
+commit is necessary, inspect both parents and the intended delta. Use
+`cherry-pick -m <parent-number>` or a parent-to-commit patch only after
+confirming the intended mainline. If the selection spans merged side history
+or unrelated changes, use an explicit ordered list of SHAs.
+
+Git ranges use an exclusive left endpoint. For a linear range from
+`FIRST_SHA` through `LAST_SHA`, review `FIRST_SHA^..LAST_SHA` before applying.
+A single commit can be selected directly by SHA.
+
+For a sibling port, export each selected commit against its parent. Preserve
+order and use a separate file per commit. These commands show one non-root
+commit, with `PARENT_SHA` set to its verified parent:
+
+```bash
+git -C "$SRC" diff --name-status -M "$PARENT_SHA" "$COMMIT_SHA" -- . "${EXCL[@]}"
+git -C "$SRC" diff --binary "$PARENT_SHA" "$COMMIT_SHA" -- . "${EXCL[@]}" "${LOCK_EXCL[@]}" > "$WORK/$COMMIT_SHA.patch"
+git -C "$SRC" diff --name-status -M "$PARENT_SHA" "$COMMIT_SHA" -- . "${EXCL[@]}" "${LOCK_EXCL[@]}" > "$WORK/$COMMIT_SHA.files"
+```
+
+Use `git diff-tree --root -r -p --binary --no-commit-id` with the same
+pathspecs for a selected root commit. For R2 collect the changed-path union.
+For R6 repeat the apply step with each generated patch in order, accounting
+for any path still carrying a staged port hunk from a preceding patch. A
+single base-to-tip diff can use the existing `source.patch` and
+`source.files` paths when every intervening change is in scope and the net
+effect is what the user requested. Never substitute a base-to-tip diff for
+non-contiguous picks.
+
+Before application, check for exact ancestry when the object exists in the
+target. Use `git cherry <target> <source-tip> <base>` for a comparable series
+and inspect patch equivalence or the resulting behavior for cherry-picked,
+squashed, or reworked fixes. Ancestry alone can miss a later revert. If the fix
+was reverted, confirm that reapplying it is intended.
+
+## R14. Apply to an explicit destination branch
+
+Resolve the named destination as a local branch or a branch on the named
+remote. Confirm the exact remote if the name is ambiguous. When a remote
+counterpart matters, fetch it and compare the tips. A remote-only branch can
+be tracked locally. A new branch needs an established starting point. Select
+the remote tip when it is ahead of the local branch. If local and remote have
+diverged, preserve both and settle the integration before publishing. Do not
+merge the remote default branch into this destination unless requested.
+
+Pin the destination start, inspect `git worktree list --porcelain` for its
+existing checkout, and prepare the port in an isolated detached worktree.
+If the source or destination checkout has an operation in progress, preserve
+it. Use the following Git Bash pattern with resolved values:
+
+```bash
+PORT_WT="$TW/port"
+git -C "$DEST_REPO" worktree add --detach "$PORT_WT" "$DEST_START"
+# For a same-repo port, use reviewed SHAs in dependency order.
+git -C "$PORT_WT" cherry-pick -x "$FIRST_SHA" "$SECOND_SHA"
+```
+
+Use `cherry-pick -x` for complete in-scope commits so provenance is retained.
+For a cross-repo port, partial commits, or excluded paths, use the filtered
+patches from R13. Apply them in order and adapt to the destination's code
+when the implementation has drifted. Use a separate `TW` under the scratch
+directory for each destination repository and branch.
+For uncommitted edits use R1. Apply those patches in the isolated worktree,
+stage only the intended changes, and commit with source provenance. Resolve
+conflicts in the port worktree with the skill's conflict rules. If a pick goes
+empty, confirm that the change already exists before skipping it. Run the
+applicable checks against the isolated result.
+
+To integrate, resolve the destination again and confirm it still matches the
+tip reviewed at the start (including any local tip behind the remote). For
+an unchecked-out branch, open it in a second worktree with
+`git -C "$DEST_REPO" worktree add "$DEST_WT" "$DEST_BRANCH"`. For an already checked-out
+branch, use its actual worktree. Confirm that worktree is clean and idle,
+then run `git -C "$DEST_WT" merge --ff-only "$PORT_TIP"`. If the live target
+has edits or the tip moved, keep the result on a uniquely named local
+`port/<topic>` branch and report its SHA and why integration is pending.
+For a moved tip, retry on the new tip if safe. Never make the destination
+branch and its checked-out files disagree. Remove only clean temporary
+worktrees created for the port, after the result has a durable ref.
+
+When authorized to push, publish the integrated destination branch by its
+explicit ref. Recheck the remote tip first. Fetch and re-verify on a remote
+race. Never force-push and never publish the temporary port branch as the
+destination.
+
+## R15. Discover and assess school release branches
+
+After Crest identifies the affected school, resolve its release branch using
+the [school mapping](crest.md#school-deployment-mapping) and identify the
+remote serving it. For a mapped school, query the exact ref with
+`git -C "$DEST_REPO" ls-remote --heads "$DEST_REMOTE" "refs/heads/$DEST_BRANCH"`.
+For an unmapped school, this lists candidates without switching branches:
+
+```bash
+git -C "$DEST_REPO" ls-remote --heads "$DEST_REMOTE" 'refs/heads/production' 'refs/heads/deploy/*'
+```
+
+Use the remote's response as the branch inventory. A fetch failure leaves
+the publication state unverified. For each applicable branch fetch and pin
+its published tip independently. Check relevant release refs for the source
+fix too. If the normal
+tracking refspec omits it, use
+`git -C "$DEST_REPO" fetch "$DEST_REMOTE" "refs/heads/$DEST_BRANCH"` and
+resolve `FETCH_HEAD^{commit}` immediately. Keep the published tip distinct
+from local-only commits. Refetch before any authorized push.
+
+Review the patch and the current destination behavior at each published
+tip. Use the evidence in R13 to recognize cherry-picked or rewritten fixes.
+Check for later reverts or superseding changes. Record branches that already
+have the fix and branches excluded by the rollout. For a branch that still
+needs the fix, prepare it with R14 starting from its reviewed release tip.
+If the local destination has unpublished commits outside the port, preserve
+that branch and keep the verified port on a separate local ref until the
+destination is resolved. Check the
+final diff against that release tip so the port carries only the intended
+fix and prerequisites. Never merge a whole feature, default, production, or
+other deploy branch into a release branch as a shortcut. Use existing branch
+names from the inventory and report missing destinations.
+
+Summarize Crest ref, school, source fix SHA(s), destination ref, verification,
+and local, pushed, or deployed result per branch. Prepare the ports locally
+and follow the [Crest rollout workflow](crest.md#confirm-push-timing-and-deployment)
+for branch-by-branch push timing, live status, and deployment confirmation.

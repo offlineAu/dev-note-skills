@@ -1,0 +1,4 @@
+interface:
+  display_name: "Crest Task"
+  short_description: "Fix Crest tickets for the current repository"
+  default_prompt: "Use $crest-task to find my Crest tickets for this branch, fix and verify the matching concerns, and prepare them for QA handoff."

@@ -1,4 +1,4 @@
 interface:
   display_name: "Port Changes"
-  short_description: "Port working-tree changes to sibling repos' feature/fix"
-  default_prompt: "Use $port-changes to port my current uncommitted changes into other repos under D:\\laragon\\www."
+  short_description: "Find school backports in Crest and port the fixes"
+  default_prompt: "Use $port-changes to check Crest for my school backports, find the fixes, and apply them to the production and deploy/* branches that need them."
