@@ -7,6 +7,11 @@ metadata:
 
 # Port Changes
 
+Fetch, integrate, and verify in local Git checkouts or worktrees. Never
+run `git pull` in an SSH session or use remote commands to update a server
+checkout. Publish approved branches from the local repository and use the
+project's release workflow for deployment.
+
 For a school backport, start with [Crest](references/crest.md). Discover the
 schools from Crest and use the saved school-to-deployment mapping. On each
 run, inspect the relevant release branches as possible sources of fixes as

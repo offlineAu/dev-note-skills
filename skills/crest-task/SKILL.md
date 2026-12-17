@@ -5,6 +5,10 @@ description: Use Crest MCP to find QA and Dev Tracker concerns assigned to Airl 
 
 # Crest Task
 
+Run Git updates in the local checkout. Never run `git pull` over an SSH
+session or update a server checkout through remote commands. Use the
+project's release workflow when deployment is in scope.
+
 ## Match assignments to the checkout
 
 1. Identify the Git root, current branch or detached HEAD, remote repository, and working-tree state. Read applicable repository instructions and inspect relevant commits plus staged, unstaged, and untracked changes. Use a known local base or merge base when available. Preserve unrelated changes and work in the current checkout unless the user directs otherwise.
