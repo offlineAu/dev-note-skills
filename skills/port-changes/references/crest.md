@@ -111,9 +111,11 @@ Then follow the same per-branch approval and deployment steps below.
    distinct unless it also covers the confirmed rollout.
 2. Crest requires developer review and approval of the actual destination
    fix before `mark_fixed_for_qa`. Use the review and approval already given
-   for that fix. Then submit the destination commits, deployment evidence,
-   and verification results and confirm Crest's resulting status. Crest
-   reserves final verification and closure for QA.
+   for that fix. When called by `crest-task`, carry its Dev Note into this
+   same handoff. Put the symptom, cause, and fix in `summary`, and add the
+   destination commits, deployment evidence, checks run, and QA retest steps
+   in `notes`. Confirm Crest saved the Dev Note and status. Crest reserves
+   final verification and closure for QA.
 3. If a required deployment is held or unconfirmed, leave the ticket pending.
    An explicitly optional destination can be held without blocking handoff.
    If Crest rejects an update or a transition is unavailable, report the
