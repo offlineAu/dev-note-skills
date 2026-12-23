@@ -1,4 +1,4 @@
 interface:
   display_name: "Crest Task"
-  short_description: "Fix assigned Crest tickets by school, newest first"
-  default_prompt: "Use $crest-task to ask which schools to include, then find my eligible Crest tickets for this branch, newest created first."
+  short_description: "Fix newest assigned Crest tickets and port school fixes"
+  default_prompt: "Use $crest-task to check my newest assigned Crest tickets across all schools, fix and verify tickets for this checkout, and prepare the affected school backports."

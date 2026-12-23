@@ -73,6 +73,12 @@ other affected schools or environments that still lack it. Check the actual
 behavior at each destination so prior backports, squashes, and later reverts
 are handled correctly.
 
+When `crest-task` passes a verified fix, use its ticket reference and exact
+commits or selected diff as the source. Begin destination discovery and
+prepare the missing backports in the same run. Confirm which existing ref
+serves deployments such as PCC v2 from Crest and deployment configuration.
+Then follow the same per-branch approval and deployment steps below.
+
 ## Confirm push timing and deployment
 
 1. Prepare and verify the local backports. Carry the ticket reference into
